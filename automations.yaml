@@ -1,0 +1,113 @@
+# ==========================================
+# Automation Logic & Event Handling
+# ==========================================
+
+# --- AI & Voice Assistant Logic ---
+# Generates context-aware responses based on Energy Grid status and Weather
+- id: 'ai_greeting_logic'
+  alias: 'AI Assistant: Contextual Greeting'
+  description: Triggers Generative AI response when user arrives home, analyzing power consumption.
+  triggers:
+  - minutes: /30
+    trigger: time_pattern
+  - entity_id: person.admin_user
+    from: not_home
+    to: home
+    trigger: state
+  actions:
+  - action: conversation.process
+    data:
+      agent_id: conversation.google_ai_conversation
+      # Prompt engineering for dynamic system reporting
+      text: >
+        You are the Home AI. Generate a short, direct, slightly ironic status update.
+        Data: Outside Temp {{ states('sensor.outdoor_temp') }}°C,
+        House Consumption {{ states('sensor.total_power_consumption') }} W.
+        Rules:
+        1. If consumption > 2500W: Warn about high energy usage.
+        2. If temp < 5°C: Warn about freezing conditions.
+        3. Else: Casual greeting.
+    response_variable: ai_response
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.last_ai_message
+    data:
+      value: '{{ ai_response.response.speech.plain.speech }}'
+  mode: single
+
+# --- Environmental Safety (Mold Prevention) ---
+# Advanced Jinja2 templating to identify specific rooms with high humidity
+- id: 'humidity_alert_multi_zone'
+  alias: "⚠️ Mold Risk Prevention System"
+  description: Monitors 4 zones with dual-threshold alerting (Warning > 60%, Critical > 70%).
+  triggers:
+  - entity_id: sensor.bedroom_humidity
+    above: 60
+    id: bedroom_warning
+    trigger: numeric_state
+  - entity_id: sensor.bedroom_humidity
+    above: 70
+    id: bedroom_critical
+    trigger: numeric_state
+  # [Other sensors redacted for brevity...]
+  conditions:
+  - condition: time
+    after: 09:00:00
+    before: '23:00:00'
+  actions:
+  - action: tts.google_cloud_say
+    data:
+      entity_id: media_player.whole_house_audio
+      language: ro
+      # Dynamic Jinja2 template to determine room name and severity
+      message: >
+        {% if 'bedroom' in trigger.id %}
+          {% set room = 'Master Bedroom' %}
+          {% set value = states('sensor.bedroom_humidity') %}
+        {% elif 'kitchen' in trigger.id %}
+          {% set room = 'Kitchen' %}
+          {% set value = states('sensor.kitchen_humidity') %}
+        {% else %}
+          {% set room = 'General Area' %}
+          {% set value = 'unknown' %}
+        {% endif %}
+
+        {% if 'critical' in trigger.id %}
+          Critical Alert! Mold risk in {{ room }}. Humidity is {{ value }} percent. Ventilate immediately!
+        {% else %}
+          Notice: Humidity in {{ room }} is high at {{ value }} percent.
+        {% endif %}
+
+# --- Perimeter Security & Active Deterrence ---
+# Logic to differentiate transient motion vs human presence using AI Camera sensors
+- id: 'perimeter_security_active'
+  alias: "🛡️ Perimeter: Human Detection & Deterrence"
+  description: Activates spotlights and TTS warning only on confirmed human detection.
+  triggers:
+  - entity_id: binary_sensor.camera_human_detection
+    to: 'on'
+    from: 'off'
+    trigger: state
+  actions:
+  - parallel:
+    # Action 1: Visual Deterrence (Spotlight Flash)
+    - sequence:
+      - condition: sun
+        after: sunset
+      - target:
+          entity_id: switch.outdoor_spotlight
+        action: switch.turn_on
+      - delay: "00:00:15"
+      - target:
+          entity_id: switch.outdoor_spotlight
+        action: switch.turn_off
+    # Action 2: Audio Warning (Daytime only)
+    - sequence:
+      - condition: time
+        after: 08:00:00
+        before: '23:00:00'
+      - service: tts.google_cloud_say
+        target:
+          entity_id: media_player.whole_house_audio
+        data:
+          message: "Attention! Person detected at the front gate."

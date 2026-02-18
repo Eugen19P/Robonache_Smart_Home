@@ -1,0 +1,52 @@
+# ==========================================
+# Core Configuration & Integrations
+# ==========================================
+default_config:
+
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
+# --- Network Operations (Wake on LAN) ---
+# Used for remote management of local media server/console
+switch:
+  - platform: wake_on_lan
+    name: "Media Server Wake"
+    mac: "[REDACTED_MAC_ADDRESS]"
+    host: "[REDACTED_LOCAL_IP]"
+
+# --- Cloud Services Integration ---
+# Google Cloud Platform integration for High-Fidelity TTS
+tts:
+  - platform: google_translate
+    language: 'ro'
+
+# --- Climate Control Logic ---
+# Integration of Generic Thermostat with external sensors via Helpers
+climate:
+  # 1. Main Heating System (Gas Boiler)
+  # Uses a calculated average sensor for hysteresis logic
+  - platform: generic_thermostat
+    name: Central Heating
+    unique_id: heating_main_controller
+    heater: switch.central_heating_relay
+    target_sensor: sensor.average_home_temperature # Calculated via Jinja2 Helper
+    min_temp: 15
+    max_temp: 28
+    ac_mode: false
+    target_temp: 22
+    cold_tolerance: 0.3
+    hot_tolerance: 0.3
+
+  # 2. HVAC Integration (Mitsubishi)
+  # IR Blaster integration via SmartIR for legacy AC control
+  - platform: smartir
+    name: AC Hallway
+    unique_id: ac_hallway_controller
+    device_code: 1680
+    controller_data: remote.mitsubishi_sender
+    temperature_sensor: sensor.average_home_temperature
+    humidity_sensor: sensor.hallway_humidity
